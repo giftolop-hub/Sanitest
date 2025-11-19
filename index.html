@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>✸ Nexus ImagePortal v3 | Access Restricted ✸</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0d1117; color: #c9d1d9; padding: 30px; max-width: 700px; margin: auto; line-height: 1.6; }
+        h1 { color: #58a6ff; text-align: center; }
+        .card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 25px; margin: 20px 0; }
+        canvas { background: #000; border: 2px solid #30363d; border-radius: 8px; margin: 15px 0; image-rendering: pixelated; }
+        input[type="text"], input[type="file"], textarea { width: 100%; padding: 10px; background: #21262d; border: 1px solid #30363d; border-radius: 8px; color: #c9d1d9; box-sizing: border-box; }
+        button { background: #238636; color: white; padding: 12px 24px; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; margin: 10px 0; }
+        button:hover { background: #2ea043; }
+        #status, #captchaStatus { margin-top: 15px; padding: 12px; border-radius: 8px; font-weight: bold; }
+        .success { background: #033a17; color: #56d364; border: 1px solid #2ea043; }
+        .error { background: #3d1519; color: #ff7b72; border: 1px solid #f85149; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <h1>✸ Nexus ImagePortal v3 ✸</h1>
+
+    <!-- ====== CAPTCHA GATE ====== -->
+    <div id="captchaGate" class="card">
+        <h2 style="color:#ff7b72">◄ Access Challenge ►</h2>
+        <p>Prove you are not a crawler. Read the distorted code and enter it below.</p>
+        <canvas id="captchaCanvas" width="240" height="80"></canvas><br>
+        <input type="text" id="captchaInput" placeholder="Enter 6-digit code" maxlength="6" autocomplete="off">
+        <button id="verifyBtn">Verify & Enter</button>
+        <div id="captchaStatus"></div>
+    </div>
+
+    <!-- ====== MAIN UPLOAD FORM (initially hidden) ====== -->
+    <div id="uploadSection" class="card hidden">
+        <form id="uploadForm">
+            <label for="image">Image / File (max 50 MB if sent as document)</label>
+            <input type="file" id="image" accept="image/*,video/*,.pdf,.zip" required>
+
+            <label for="title">Title (bold)</label>
+            <input type="text" id="title" placeholder="Epic sunset over the void…" maxlength="200">
+
+            <label for="description">Description / Caption (Markdown-style)</label>
+            <textarea id="description" placeholder="Describe, link, or leave empty…"></textarea>
+
+            <label for="source">Source / Credit</label>
+            <input type="text" id="source" placeholder="Photo by @artist / https://…">
+
+            <label for="tags">Tags (comma-separated → #hashtags)</label>
+            <input type="text" id="tags" placeholder="cyberpunk, neon, 8k, aiart">
+
+            <label><input type="checkbox" id="sendAsDocument"> Send as Document (up to 2 GB)</label>
+
+            <button type="submit">Transmit to Channel</button>
+        </form>
+        <div id="status"></div>
+    </div>
+
+    <script>
+        // === YOUR SIGILS (still here) ===
+        const BOT_TOKEN = '8218201775:AAEt06zOXJc8ejwQoAgKf9r8-EZShhUS2rw';
+        const CHANNEL_ID = '-1003314084688';
+
+        const captchaGate = document.getElementById('captchaGate');
+        const uploadSection = document.getElementById('uploadSection');
+        const canvas = document.getElementById('captchaCanvas');
+        const ctx = canvas.getContext('2d');
+        const captchaInput = document.getElementById('captchaInput');
+        const verifyBtn = document.getElementById('verifyBtn');
+        const captchaStatus = document.getElementById('captchaStatus');
+
+        let currentCode = '';
+
+        // === Generate & draw captcha ===
+        function generateCaptcha() {
+            currentCode = Math.floor(100000 + Math.random() * 900000).toString();
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.font = 'bold 44px Monospace';
+            ctx.fillStyle = '#58a6ff';
+            ctx.textBaseline = 'middle';
+
+            // Draw each digit with distortion
+            for (let i = 0; i < 6; i++) {
+                const char = currentCode[i];
+                const x = 20 + i * 35 + Math.random() * 12;
+                const y = 40 + Math.random() * 16 - 8;
+                const rotate = (Math.random() - 0.5) * 0.4;
+                
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(rotate);
+                ctx.fillText(char, 0, 0);
+                ctx.restore();
+            }
+
+            // Noise lines
+            for (let i = 0; i < 8; i++) {
+                ctx.strokeStyle = `rgba(${Math.random()*100+100},0,0,0.3)`;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(Math.random()*canvas.width, Math.random()*canvas.height);
+                ctx.lineTo(Math.random()*canvas.width, Math.random()*canvas.height);
+                ctx.stroke();
+            }
+        }
+
+        // === Check stored access (24h) ===
+        const accessTime = localStorage.getItem('nexusPortalAccess');
+        if (accessTime && Date.now() - accessTime < 24*60*60*1000) {
+            captchaGate.classList.add('hidden');
+            uploadSection.classList.remove('hidden');
+        } else {
+            generateCaptcha();
+        }
+
+        verifyBtn.addEventListener('click', () => {
+            if (captchaInput.value === currentCode) {
+                localStorage.setItem('nexusPortalAccess', Date.now());
+                captchaGate.classList.add('hidden');
+                uploadSection.classList.remove('hidden');
+                captchaStatus.textContent = 'Access granted. Welcome, operator.';
+                captchaStatus.className = 'success';
+            } else {
+                captchaStatus.textContent = 'Incorrect code. Try again.';
+                captchaStatus.className = 'error';
+                generateCaptcha();
+                captchaInput.value = '';
+            }
+        });
+
+        // === UPLOAD LOGIC (unchanged from v2) ===
+        const form = document.getElementById('uploadForm');
+        const status = document.getElementById('status');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            status.textContent = 'Transmitting…';
+            status.className = '';
+
+            const file = document.getElementById('image').files[0];
+            const title = document.getElementById('title').value.trim();
+            const description = document.getElementById('description').value.trim();
+            const source = document.getElementById('source').value.trim();
+            const tags = document.getElementById('tags').value.trim();
+            const sendAsDocument = document.getElementById('sendAsDocument').checked;
+
+            if (!file) return showStatus('No file selected.', 'error');
+
+            let caption = '';
+            if (title) caption += `<b>${escapeHtml(title)}</b>\n`;
+            if (description) caption += `${escapeHtml(description)}\n\n`;
+            if (source) caption += `Source: ${escapeHtml(source)}\n`;
+            if (tags) {
+                const hashtagArray = tags.split(',').map(t => '#' + t.trim().replace(/[^a-z0-9_]/gi, '')).filter(Boolean);
+                caption += hashtagArray.join(' ') + '\n';
+            }
+            caption += `\nUploaded: ${new Date().toISOString().slice(0,19).replace('T',' ')} UTC`;
+
+            const formData = new FormData();
+            formData.append('chat_id', CHANNEL_ID);
+            formData.append(sendAsDocument ? 'document' : 'photo', file);
+            if (caption) formData.append('caption', caption.slice(0,4096));
+            formData.append('parse_mode', 'HTML');
+
+            const endpoint = sendAsDocument 
+                ? `https://api.telegram.org/bot${BOT_TOKEN}/sendDocument`
+                : `https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`;
+
+            try {
+                const response = await fetch(endpoint, { method: 'POST', body: formData });
+                const data = await response.json();
+                if (data.ok) {
+                    showStatus(`Transmission successful! Msg ID: ${data.result.message_id}`, 'success');
+                    form.reset();
+                } else {
+                    throw new Error(data.description || 'API error');
+                }
+            } catch (err) {
+                showStatus(`Failed: ${err.message}`, 'error');
+            }
+        });
+
+        function showStatus(msg, type) {
+            status.textContent = msg;
+            status.className = type;
+        }
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
